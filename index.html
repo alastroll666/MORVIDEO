@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MORPH-X · Experiencia cinematográfica</title>
+<meta name="claude:search" content="Experiencia cinematográfica interactiva del robot hexápodo MORPH-X para búsqueda y rescate en desastres: escenas 3D, línea de tiempo, narración en español y modo técnico. Propuesta conceptual de diseño industrial.">
+<style>
+:root{--navy:#062957;--red:#d91026;--orange:#ff6a13;--ink:#f4f7fb}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#050b16;color:var(--ink);font-family:Arial,Helvetica,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:linear-gradient(#050b16d9,transparent);pointer-events:none}
+#top b{font-size:18px;letter-spacing:3px}
+#top span{font-size:12px;opacity:.85}
+#title{position:fixed;left:6vw;top:28%;max-width:620px;pointer-events:none;transition:opacity .6s}
+#title h1{margin:0;font-size:clamp(36px,7vw,72px);letter-spacing:6px}
+#title p{margin:8px 0 0;font-size:clamp(16px,2.6vw,24px);color:var(--orange)}
+#sub{position:fixed;left:0;right:0;bottom:190px;text-align:center;font-size:clamp(14px,2vw,19px);padding:0 10%;text-shadow:0 2px 6px #000;pointer-events:none}
+#hud{position:fixed;right:14px;top:64px;font:12px/1.6 monospace;color:#8be9ff;background:#041122cc;border-left:3px solid var(--orange);padding:8px 10px;max-width:290px;display:none}
+body.tech #hud{display:block}
+#fade{position:fixed;inset:0;background:#000;pointer-events:none;opacity:0}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#071a30f2;border-top:3px solid var(--red);padding:8px 12px 10px}
+#tl{width:100%;accent-color:var(--orange);margin:4px 0 6px}
+.row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center}
+button,select{background:var(--navy);color:#fff;border:1px solid #2c5b9c;border-radius:5px;padding:7px 10px;font:bold 13px Arial;cursor:pointer}
+button:hover,button.on{background:var(--red)}
+#scenes{margin-top:6px;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start}
+#scenes button{font-size:11px;padding:5px 7px;white-space:nowrap;background:#0b2a52}
+#scenes button.cur{background:var(--orange);color:#111}
+#fallback{position:fixed;inset:0;background:#071a30;padding:28px;overflow:auto;display:none}
+#fallback p{max-width:700px}
+@media (max-width:640px){#sub{bottom:240px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fade"></div>
+<div id="top"><b>MORPH-X</b><span id="sn"></span></div>
+<div id="title"><h1>MORPH-X</h1><p>Adaptarse para encontrar vidas.</p></div>
+<div id="hud"></div>
+<div id="sub"></div>
+<div id="bar">
+  <input id="tl" type="range" min="0" max="1000" value="0">
+  <div class="row">
+    <button id="bPrev">⏮</button><button id="bPlay">❚❚ Pausa</button><button id="bNext">⏭</button>
+    <select id="spd"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+    <button id="bMode">Modo técnico</button><button id="bVoice">Narración: off</button><button id="bSub" class="on">Subtítulos</button><button id="bFs">Pantalla completa</button><button id="bReset">Reiniciar</button>
+  </div>
+  <div id="scenes" class="row"></div>
+</div>
+<div id="fallback"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+const SCENES=[
+{n:'Introducción',d:9,t:'MORPH-X. Adaptarse para encontrar vidas.'},
+{n:'Despliegue',d:9,t:'El rescatista activa cámaras, iluminación y comunicación antes de iniciar la exploración.'},
+{n:'Locomoción',d:10,t:'Marcha trípode: tres patas apoyan mientras las otras tres avanzan.'},
+{n:'Compresión',d:11,t:'Ante una placa baja, las articulaciones reducen la altura; la electrónica no se comprime.'},
+{n:'Modo estrecho',d:8,t:'Las extremidades se reorientan a lo largo del cuerpo para ocupar menos anchura.'},
+{n:'Obstáculos',d:9,t:'Las patas se reposicionan y el cuerpo se eleva sobre fragmentos de concreto.'},
+{n:'MORPH-LOCK',d:9,t:'Alineación, inserción, bloqueo mecánico, conexión eléctrica y confirmación del acoplamiento.'},
+{n:'Módulo GRIP',d:8,t:'Terminales de agarre para superficies compatibles. Requiere comprobaciones de adherencia; no se adhiere a cualquier superficie.'},
+{n:'Módulo AIR',d:10,t:'Plataforma aérea de cuatro rotores protegidos: acople, despegue, transporte, aterrizaje y liberación.'},
+{n:'Módulo AQUA',d:8,t:'Flotadores laterales y propulsores para desplazamiento superficial. La inmersión no está comprobada.'},
+{n:'Módulo PROBE',d:8,t:'Ante una abertura estrecha, una sonda flexible con cámara e iluminación explora el interior.'},
+{n:'Detección',d:10,t:'Cámaras RGB y térmica, proximidad, micrófonos e iluminación. Posible detección: requiere confirmación del rescatista.'},
+{n:'Localización',d:8,t:'El módulo LINK transmite imágenes y la ubicación aproximada al operador.'},
+{n:'Cierre',d:9,t:'La naturaleza se adapta para sobrevivir. MORPH-X se adapta para encontrar vidas.'}
+];
+const TOTAL=SCENES.reduce((a,s)=>a+s.d,0);
+
+function fallback(){
+  $('fallback').style.display='block';
+  $('fallback').innerHTML='<h2>MORPH-X</h2><p>WebGL no está disponible en este navegador. Se muestra el guion de la experiencia.</p>'+SCENES.map((s,i)=>'<p><b>'+(i+1)+'. '+s.n+'</b><br>'+s.t+'</p>').join('');
+}
+if(typeof THREE==='undefined'){fallback();return;}
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});}catch(e){fallback();return;}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.setClearColor(0x0a1220);
+
+const world=new THREE.Scene();
+world.fog=new THREE.Fog(0x0a1220,22,70);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,300);
+const hemi=new THREE.HemisphereLight(0xbfd8ff,0x1a1208,.6);
+const key=new THREE.DirectionalLight(0xfff1dd,1.3);
+key.position.set(8,12,6);key.castShadow=true;
+key.shadow.mapSize.set(1024,1024);
+Object.assign(key.shadow.camera,{left:-14,right:14,top:14,bottom:-14,far:60});
+key.shadow.camera.updateProjectionMatrix();
+const led=new THREE.PointLight(0xbff7ff,0,9);
+world.add(hemi,key);
+
+const M={
+  white:new THREE.MeshStandardMaterial({color:0xf1f3f5,roughness:.35,metalness:.05}),
+  black:new THREE.MeshStandardMaterial({color:0x1b1e24,roughness:.55,metalness:.35}),
+  grey:new THREE.MeshStandardMaterial({color:0x707a86,roughness:.45,metalness:.6}),
+  orange:new THREE.MeshStandardMaterial({color:0xff6a13,roughness:.4,emissive:0x2a0c00}),
+  concrete:new THREE.MeshStandardMaterial({color:0x8d8b86,roughness:.95}),
+  rock:new THREE.MeshStandardMaterial({color:0x6a655d,roughness:1}),
+  ground:new THREE.MeshStandardMaterial({color:0x4a4843,roughness:1}),
+  water:new THREE.MeshStandardMaterial({color:0x1f6f99,roughness:.15,metalness:.1,transparent:true,opacity:.78}),
+  led:new THREE.MeshBasicMaterial({color:0xbff7ff}),
+  heat:new THREE.MeshBasicMaterial({color:0xff3b1f,transparent:true,opacity:.6}),
+  rotor:new THREE.MeshStandardMaterial({color:0x9aa4b2,transparent:true,opacity:.3})
+};
+function box(w,h,d,m,x=0,y=0,z=0){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;return o}
+function lineObj(col){return new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:col}))}
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),M.ground);
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;world.add(ground);
+
+/* ---------- Entorno (grupos activados por escena) ---------- */
+const E={};
+function grp(k){E[k]=new THREE.Group();E[k].visible=false;world.add(E[k]);return E[k]}
+grp('rubble').add(...Array.from({length:46},()=>{const a=Math.random()*6.283,r=3.8+Math.random()*6,w=.3+Math.random()*1.1,h=.15+Math.random()*.7;return box(w,h,w*(.6+Math.random()),Math.random()<.5?M.concrete:M.rock,Math.cos(a)*r,h/2,Math.sin(a)*r)}));
+grp('plate').add(box(.8,.3,6,M.concrete,6,1,0),box(.4,.85,.4,M.concrete,6,.425,2.6),box(.4,.85,.4,M.concrete,6,.425,-2.6));
+grp('walls').add(box(8,1.2,.25,M.concrete,13,.6,1.45),box(8,1.2,.25,M.concrete,13,.6,-1.45));
+grp('blocks').add(box(1.2,.3,6,M.rock,20.6,.15,0),box(1.2,.6,6,M.rock,22.2,.3,0));
+grp('opening').add(box(.6,1.6,2.4,M.concrete,8,.8,-1.8),box(.6,1.6,2.4,M.concrete,8,.8,1.8),box(.6,.7,1.2,M.concrete,8,1.95,0));
+grp('high').add(box(1.2,1.4,6,M.rock,2.5,.7,0));
+grp('wall').add(box(.3,6,8,M.concrete,.55,3,0));
+const wmG=new THREE.PlaneGeometry(80,80,36,36);wmG.rotateX(-Math.PI/2);
+const wm=new THREE.Mesh(wmG,M.water);wm.position.y=.12;grp('water').add(wm);
+grp('cavity').add(box(10,.25,4.4,M.rock,45,1.75,0),box(10,1.75,.25,M.rock,45,.875,2.1),box(10,1.75,.25,M.rock,45,.875,-2.1),box(.25,1.75,4.4,M.rock,40,.875,0));
+const heatM=new THREE.Mesh(new THREE.SphereGeometry(.28,16,12),M.heat);heatM.position.set(47,.35,.2);world.add(heatM);
+const sensor=lineObj(0x7fe8ff);world.add(sensor);
+const pathL=lineObj(0xff6a13);pathL.geometry.setFromPoints([new THREE.Vector3(42.5,.2,0),new THREE.Vector3(47,.35,.2)]);world.add(pathL);
+const orb=new THREE.Group();world.add(orb);
+const orbMs=[0,1,2,3].map(i=>{const m=box(.35,.35,.35,i%2?M.orange:M.grey);orb.add(m);return m});
+
+/* ---------- Robot MORPH-X (unidades: 1 u = 100 mm) ---------- */
+const L1=1.0,L2=1.1;
+const root=new THREE.Group();world.add(root);
+const ch=new THREE.Group();root.add(ch);
+ch.add(box(3.2,.16,1.5,M.black,0,.02,0),box(3.5,.24,1.8,M.white,0,.24,0));
+const top=box(3.5,.14,1.8,M.white,0,.4,0);ch.add(top);
+ch.add(box(3.52,.05,.12,M.orange,0,.3,.92),box(3.52,.05,.12,M.orange,0,.3,-.92));
+ch.add(box(.22,.2,.3,M.black,1.8,.3,0));
+const lens=new THREE.Mesh(new THREE.SphereGeometry(.08,16,12),M.led);lens.position.set(1.93,.3,0);ch.add(lens);
+ch.add(box(.02,.7,.02,M.grey,-1.3,.8,.5),box(.02,.7,.02,M.grey,-1.3,.8,-.5));
+const linkM=box(.25,.25,.25,M.orange,-.8,1.1,0);ch.add(linkM);
+led.position.set(2.1,.35,0);ch.add(led);
+const floats=[-1.1,1.1].map(z=>{const g=new THREE.CylinderGeometry(.16,.16,3,14);g.rotateZ(Math.PI/2);const m=new THREE.Mesh(g,M.orange);m.position.z=z;ch.add(m);return m});
+const pg=new THREE.BoxGeometry(1,.08,.08);pg.translate(.5,0,0);
+const probe=new THREE.Mesh(pg,M.grey);probe.position.set(1.95,.3,0);ch.add(probe);
+const tip=new THREE.Mesh(new THREE.SphereGeometry(.1,12,10),M.led);ch.add(tip);
+const lockM=box(.7,.5,.7,M.orange,3.2,.6,0);root.add(lockM);
+const quad=new THREE.Group();root.add(quad);
+quad.add(box(2.2,.06,2.2,M.black));
+const rotors=[[-.9,-.9],[.9,-.9],[-.9,.9],[.9,.9]].map(([x,z])=>{const r=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.03,18),M.rotor);r.position.set(x,.12,z);quad.add(r);return r});
+const rope=lineObj(0xff6a13);world.add(rope);
+
+const LEGS=[];
+for(const xi of[1,0,-1])for(const sd of[-1,1]){
+  const yawG=new THREE.Group();yawG.position.set(xi*1.1,0,sd*.9);ch.add(yawG);
+  const pitchG=new THREE.Group();yawG.add(pitchG);
+  pitchG.add(box(L1,.16,.16,M.black,L1/2,0,0));
+  const kneeG=new THREE.Group();kneeG.position.x=L1;pitchG.add(kneeG);
+  kneeG.add(box(L2,.13,.13,M.grey,L2/2,0,0));
+  const foot=new THREE.Mesh(new THREE.SphereGeometry(.1,12,10),M.orange);foot.position.x=L2;kneeG.add(foot);
+  LEGS.push({xi,sd,yawG,pitchG,kneeG,grp:((xi+1)+(sd>0?1:0))%2});
+}
+
+/* Cinemática inversa de 2 eslabones en el plano de la pata */
+function ik(d,h,l1,l2){
+  const D=Math.hypot(d,h);
+  const c=clamp((D*D-l1*l1-l2*l2)/(2*l1*l2),-1,1);
+  const phi=-Math.acos(c);
+  const th=Math.atan2(-h,d)-Math.atan2(l2*Math.sin(phi),l1+l2*Math.cos(phi));
+  return[th,phi];
+}
+function groundAt(x,S){
+  if(S.env.includes('blocks')){if(x>20&&x<21.2)return .3;if(x>21.6&&x<22.8)return .6}
+  return 0;
+}
+function legs(S,T){
+  const kOff=lerp(.45,1.25,S.narrow),reach=lerp(1.25,.85,S.narrow);
+  for(const L of LEGS){
+    const k=L.xi*kOff;
+    L.yawG.rotation.y=L.sd>0?-Math.PI/2+k:Math.PI/2-k;
+    let d=reach,lift=0;
+    if(S.gait){
+      const u=(T*S.freq+(L.grp?.5:0))%1;
+      if(u<.5)d+=S.step*(1-4*u);
+      else{const s=(u-.5)*2;d+=S.step*(2*s-1);lift=Math.sin(Math.PI*s)*S.lift}
+    }
+    const gy=groundAt(S.x+L.xi*1.1+d*Math.sin(k),S);
+    const h=Math.max(.25,S.bodyY-gy-lift);
+    const[a,b]=ik(d,h,L1,L2);
+    L.pitchG.rotation.z=a;L.kneeG.rotation.z=b;
+  }
+}
+
+/* ---------- Escenas: cada una fija parámetros según el progreso p (0..1) ---------- */
+const hY=x=>lerp(1.05,.38,ease((x-3.6)/.4)*(1-ease((x-8.1)/.4)));
+const F=[
+(p,S)=>{S.camA=p*Math.PI*2;S.camR=6.6;S.camH=2.2;S.led=1;S.env=['rubble'];S.hud=['Escala: 1 u = 100 mm','Cuerpo objetivo: 350 × 180 × 65 mm','Masa objetivo ≈ 3 kg','Estado: prototipo conceptual'];},
+(p,S)=>{S.x=-1;S.env=['rubble'];S.led=1;S.lights=ease(p*3);S.camA=.6;S.camR=7;S.camH=2.2;S.hud=['Cámara RGB: '+(p>.3?'ON':'…'),'Térmica: '+(p>.5?'ON':'…'),'Micrófonos: '+(p>.7?'ON':'…')];},
+(p,S)=>{S.x=lerp(-1,2,p);S.gait=1;S.freq=.9;S.step=.35;S.lift=.35;S.camA=1.1;S.camR=8;S.camH=1.6;S.hud=['Marcha trípode 3+3','Ciclo de apoyo: '+(1/S.freq).toFixed(2)+' s','Superficie regular'];},
+(p,S)=>{S.x=lerp(2,9,p);S.gait=1;S.freq=.7;S.step=.3;S.lift=.3;S.env=['plate'];S.bodyY=hY(S.x);S.camA=1.1;S.camR=9;S.camH=1.8;S.hud=['Altura total aprox.: '+Math.round((S.bodyY+.4)*100)+' mm','Electrónica: sin compresión'];},
+(p,S)=>{S.x=lerp(10,16,p);S.gait=1;S.freq=.6;S.step=.25;S.lift=.3;S.narrow=ease((p-.15)/.5);S.env=['walls'];S.camA=1.4;S.camR=8;S.camH=3;S.hud=['Anchura en tránsito: 360 mm','Anchura en modo estrecho: 220 mm','Reorientación: '+Math.round(S.narrow*100)+' %'];},
+(p,S)=>{S.x=lerp(16,24,p);S.gait=1;S.freq=.6;S.step=.28;S.lift=.35+.45*Math.max(0,1-Math.abs(lerp(16,24,p)-21.4)/3);S.env=['blocks'];S.camA=1.2;S.camR=8;S.camH=2;S.hud=['Fragmentos: 30 mm y 60 mm','Elevación de patas: '+Math.round(S.lift*100)+' mm','Apoyo: secuencia estable'];},
+(p,S)=>{S.camR=4.5;S.camH=1.5;S.camA=.6+p*.9;S.shell=p<.5?ease(p*2):ease((1-p)*2);S.lock=ease(p*2.2);S.lockX=lerp(3.2,1.9,ease(p*2.2));S.hud=['Paso '+Math.min(5,Math.floor(p*5)+1)+' / 5','Inserción y bloqueo mecánico','Conexión eléctrica: diagrama conceptual'];},
+(p,S)=>{const e=ease(p/.3);S.env=['wall'];S.rotZ=e*Math.PI/2;S.x=lerp(0,-.65,e);S.y=ease((p-.35)/.65)*2;S.lookY=S.y;S.rope=p>.35?1:0;S.camA=1;S.camR=6;S.camH=.6;S.hud=['Adherencia: NO VERIFICADA','Línea de seguridad: activa','Solo superficies compatibles'];},
+(p,S)=>{S.env=['high'];S.x=lerp(-4,6,p);S.air=1;S.airDrop=2.4*(1-ease(p/.15));S.y=ease((p-.15)/.15)*(1-ease((p-.8)/.12))*1.9;S.quadUp=ease((p-.9)/.1)*2.5;S.lookY=S.y;S.camA=.9;S.camR=10;S.camH=3.5;S.hud=['Rotores: 4 protegidos','Altitud: '+Math.round(S.y*100)+' mm','Carga objetivo: 3 kg (sin validar)'];},
+(p,S)=>{S.x=lerp(-4,4,p);S.gait=1;S.freq=.6;S.step=.22;S.lift=.08;S.bodyY=.78;S.aqua=1;S.env=['water'];S.camA=1.1;S.camR=8;S.camH=1.4;S.lookY=.3;S.hud=['Flotadores: 2 laterales','Inmersión: NO COMPROBADA','Oleaje: ilustrativo'];},
+(p,S)=>{S.x=lerp(2,5.8,ease(p/.5));S.gait=p<.5?1:0;S.freq=.7;S.step=.3;S.lift=.3;S.probe=ease((p-.35)/.5);S.env=['opening'];S.led=1;S.camA=.4;S.camR=6;S.camH=1.3;S.lookY=.3;S.hud=['Sonda: '+Math.round(S.probe*320)+' mm','Cámara de sonda: activa','Iluminación LED: activa'];},
+(p,S)=>{S.x=44;S.dark=1;S.env=['cavity'];S.heat=1;S.sens=1;S.led=1;S.lights=0;S.camA=.5+p*.9;S.camR=5.5;S.camH=1.6;S.lookY=.3;S.hud=['RGB ■ Térmica ■ Proximidad ■ Micrófonos ■','Estado: POSIBLE DETECCIÓN','Confirmación del rescatista: PENDIENTE'];},
+(p,S)=>{S.x=lerp(44,42.5,ease(p));S.dark=1;S.env=['cavity'];S.heat=1;S.path=1;S.link=1;S.led=.6;S.lights=0;S.camA=.9;S.camR=7;S.camH=2.2;S.lookY=.3;S.hud=['Ruta: reconstrucción conceptual','Precisión de localización: pendiente de validación','Enlace LINK: transmitiendo imágenes'];},
+(p,S)=>{S.showOrb=1;S.orbit=p*Math.PI*2;S.camA=.4+p*1.1;S.camR=7.5;S.camH=2.8;S.lookY=.4;S.led=.4;S.hud=['Módulos: AIR · AQUA · PROBE · GRIP · LINK','Modo: presentación de producto'];}
+];
+
+function base(){return{x:0,y:0,rotZ:0,narrow:0,bodyY:1.05,gait:0,freq:.8,step:.3,lift:.35,camA:.8,camR:7,camH:2.2,lookY:0,shell:0,lockX:3.2,lock:0,probe:0,air:0,airDrop:0,quadUp:0,orbit:0,showOrb:0,aqua:0,dark:0,heat:0,sens:0,path:0,link:0,rope:0,led:0,lights:1,env:[],hud:[]}}
+
+function apply(S,T,dt){
+  root.position.set(S.x,S.y,0);root.rotation.z=S.rotZ;
+  ch.position.y=S.bodyY;
+  top.position.y=.4+S.shell*.9;
+  for(const k in E)E[k].visible=S.env.includes(k);
+  const Lt=S.lights*(1-S.dark);
+  hemi.intensity=.03+.6*Lt;key.intensity=1.3*Lt;led.intensity=S.led*3;
+  linkM.visible=!!S.link;
+  floats.forEach(m=>{m.visible=!!S.aqua;m.position.y=.15-S.bodyY});
+  probe.visible=S.probe>.01;probe.scale.x=Math.max(.01,S.probe*3.2);
+  tip.visible=S.probe>.01;tip.position.x=1.95+S.probe*3.2;
+  quad.visible=!!S.air;quad.position.y=S.bodyY+.9+S.airDrop+S.quadUp;
+  rotors.forEach(r=>r.rotation.y+=dt*25);
+  lockM.visible=S.lock>.01;lockM.position.x=S.lockX;
+  rope.visible=!!S.rope;
+  if(S.rope)rope.geometry.setFromPoints([new THREE.Vector3(.6,6,0),new THREE.Vector3(S.x-1.2,S.y+1,0)]);
+  orb.visible=!!S.showOrb;
+  orbMs.forEach((m,i)=>{const a=S.orbit+i*Math.PI/2;m.position.set(Math.cos(a)*3.2,.9+Math.sin(T*1.2+i)*.25,Math.sin(a)*3.2)});
+  heatM.visible=!!S.heat;
+  sensor.visible=!!S.sens;
+  if(S.sens)sensor.geometry.setFromPoints([new THREE.Vector3(S.x+2,S.y+S.bodyY+.3,0),new THREE.Vector3(47,.35,.2)]);
+  pathL.visible=!!S.path;
+  if(E.water.visible){const pos=wmG.attributes.position;for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i);pos.setY(i,.04*Math.sin(x*.6+T*1.6)*Math.cos(z*.5+T*.8))}pos.needsUpdate=true}
+  legs(S,T);
+  const a=S.camA+uYaw,R=S.camR*zoom;
+  camera.position.set(S.x+Math.cos(a)*R,S.camH+uPitch,Math.sin(a)*R);
+  camera.lookAt(S.x,.8+S.lookY,0);
+  renderer.render(world,camera);
+}
+
+/* ---------- Línea de tiempo, reproducción y controles ---------- */
+let T=0,playing=true,speed=1,voice=false,subsOn=true,curI=-1,uYaw=0,uPitch=0,zoom=1,last=performance.now();
+function sceneAt(t){let a=0;for(let i=0;i<SCENES.length;i++){if(t<a+SCENES[i].d)return[i,t-a];a+=SCENES[i].d}return[SCENES.length-1,SCENES[SCENES.length-1].d]}
+function speak(txt){if(!voice||!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang='es-ES';u.rate=1;speechSynthesis.speak(u)}
+function setScene(i){
+  curI=i;const s=SCENES[i];
+  $('sn').textContent=(i+1)+' / '+SCENES.length+' · '+s.n;
+  $('sub').textContent=s.t;
+  $('title').style.opacity=i===0?1:0;
+  [...$('scenes').children].forEach((b,j)=>b.classList.toggle('cur',j===i));
+  if(playing)speak(s.t);
+}
+function jump(i){T=SCENES.slice(0,i).reduce((a,s)=>a+s.d,0)}
+SCENES.forEach((s,i)=>{const b=document.createElement('button');b.textContent=(i+1)+' '+s.n;b.onclick=()=>jump(i);$('scenes').appendChild(b)});
+
+$('bPlay').onclick=()=>{if(T>=TOTAL)T=0;playing=!playing;$('bPlay').textContent=playing?'❚❚ Pausa':'▶ Reproducir';if(!playing&&'speechSynthesis' in window)speechSynthesis.cancel();if(playing)speak(SCENES[curI].t)};
+$('bPrev').onclick=()=>jump(Math.max(0,curI-1));
+$('bNext').onclick=()=>jump(Math.min(SCENES.length-1,curI+1));
+$('spd').onchange=e=>speed=+e.target.value;
+$('tl').oninput=e=>{T=e.target.value/1000*TOTAL};
+$('bMode').onclick=()=>{document.body.classList.toggle('tech');$('bMode').textContent=document.body.classList.contains('tech')?'Modo cinemático':'Modo técnico'};
+$('bVoice').onclick=()=>{voice=!voice;$('bVoice').textContent='Narración: '+(voice?'on':'off');$('bVoice').classList.toggle('on',voice);if(voice&&playing)speak(SCENES[curI].t);if(!voice&&'speechSynthesis' in window)speechSynthesis.cancel()};
+$('bSub').onclick=()=>{subsOn=!subsOn;$('bSub').classList.toggle('on',subsOn);$('sub').style.display=subsOn?'block':'none'};
+$('bFs').onclick=()=>{if(!document.fullscreenElement){if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen()}else document.exitFullscreen()};
+$('bReset').onclick=()=>{T=0;playing=true;$('bPlay').textContent='❚❚ Pausa';uYaw=0;uPitch=0;zoom=1};
+
+/* Rotación manual y zoom con el modelo (funciona en pausa y en reproducción) */
+let drag=null;const cv=$('c');
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY}});
+addEventListener('pointerup',()=>{drag=null});
+addEventListener('pointermove',e=>{if(!drag)return;uYaw+=(e.clientX-drag.x)*.006;uPitch=clamp(uPitch-(e.clientY-drag.y)*.01,-1.5,3);drag={x:e.clientX,y:e.clientY}});
+cv.addEventListener('wheel',e=>{zoom=clamp(zoom*Math.exp(e.deltaY*.001),.4,2.2);e.preventDefault()},{passive:false});
+
+function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(playing){T+=dt*speed;if(T>=TOTAL){T=TOTAL;playing=false;$('bPlay').textContent='▶ Reproducir'}}
+  const[i,lt]=sceneAt(T);
+  if(i!==curI)setScene(i);
+  const s=SCENES[i];
+  const S=base();F[i](lt/s.d,S);
+  $('fade').style.opacity=clamp(1-Math.min(lt,s.d-lt)/.45);
+  $('tl').value=T/TOTAL*1000;
+  $('hud').innerHTML=S.hud.join('<br>');
+  apply(S,T,dt);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
